@@ -1,0 +1,9 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';
+import {validateFleet,randomFleet,player,ready,fire,publicView,botMove} from '../worker/model.js';
+const valid=[[0,1,2,3,4],[10,11,12,13],[20,21,22],[30,31,32],[40,41]];
+const game=(bot=false)=>({code:'ABCDEFG',players:[player('A','hash-a'),player('B','hash-b',bot)],phase:'setup',turn:0,winner:null});
+test('random fleet validates repeatedly',()=>{for(let i=0;i<1000;i++)assert.equal(validateFleet(randomFleet()).flat().length,17)});
+test('invalid fleets',()=>{for(const f of [[],[[8,9,10,11,12],...valid.slice(1)],[[0,1,5,6,8],...valid.slice(1)],[[0,1,2,3,4],[0,10,20,30],...valid.slice(2)],[[0,0,0,0,0],...valid.slice(1)],[[0,1,2,3,100],...valid.slice(1)]])assert.throws(()=>validateFleet(f))});
+test('ready locks; turns; duplicate; hidden information',()=>{let s=game();ready(s,0,valid);assert.throws(()=>ready(s,0,valid));assert.throws(()=>fire(s,0,0));ready(s,1,valid);assert.throws(()=>fire(s,1,0));assert.throws(()=>fire(s,0,100));assert.deepEqual(fire(s,0,0),{cell:0,hit:true,sunk:false});const v=publicView(s,0,3);assert.equal(v.turn,1);assert.equal(v.players[1].fleet,undefined);assert.equal(v.players[1].tokenHash,undefined);assert.equal(v.enemyShots.length,1);fire(s,1,99);assert.throws(()=>fire(s,0,0));fire(s,0,99);});
+test('complete game and terminal enforcement',()=>{let s=game();ready(s,0,valid);ready(s,1,valid);let i=0;for(const c of valid.flat()){fire(s,0,c);if(s.phase==='playing')fire(s,1,99-i++);}assert.equal(s.winner,0);assert.equal(s.phase,'finished');assert.throws(()=>fire(s,0,5));assert.equal(publicView(s,0,100).enemyRemaining,0)});
+test('computer takes one valid turn',()=>{let s=game(true);ready(s,0,valid);fire(s,0,9);botMove(s);assert.equal(s.turn,0);assert.equal(s.players[1].shots.length,1)});
